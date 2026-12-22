@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#252526">
+  <title>OUP LaTeX Studio (WASM)</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js"></script>
+  <!-- SwiftLaTeX WASM Engine Wrapper (place PdfTeXEngine.js & swiftlatexpdftex.wasm in the same repo) -->
+  <script src="./PdfTeXEngine.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
+    header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #252526; border-bottom: 1px solid #3c3c3c; user-select: none; }
+    button { padding: 6px 10px; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .btn-icon { background: #3a3d41; color: #fff; padding: 6px 9px; }
+    .btn-icon:hover { background: #4b4f54; }
+    .btn-play { background: #2ea043; color: #fff; padding: 6px 11px; }
+    .btn-play:hover { background: #3fb950; }
+    .btn-play:disabled { background: #2d4c34; cursor: not-allowed; opacity: 0.7; }
+    select { padding: 5px 8px; background: #3c3c3c; color: #fff; border: 1px solid #555; border-radius: 4px; font-size: 12.5px; }
+    #path-box { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 180px; background: #1e1e1e; border: 1px solid #3c3c3c; border-radius: 4px; padding: 3px 8px; overflow: hidden; }
+    #file-path-display { flex: 1; font-family: Consolas, monospace; font-size: 12.5px; color: #9cdcfe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #status { font-size: 13px; color: #aaa; white-space: nowrap; }
+    #workspace { display: flex; flex: 1; overflow: hidden; }
+    #left-pane { width: 50%; height: 100%; display: flex; flex-direction: column; border-right: 2px solid #3c3c3c; overflow: hidden; }
+    #editor-container { flex: 1; min-height: 0; position: relative; background: #282a36; }
+    .CodeMirror { position: absolute !important; inset: 0; height: 100% !important; width: 100% !important; font-size: 14px; font-family: Consolas, monospace !important; }
+    .cm-search-match { background-color: rgba(234, 92, 0, 0.35); border-bottom: 1px solid #ea5c00; }
+    .cm-search-current { background-color: rgba(255, 215, 0, 0.45); outline: 1px solid #ffd700; }
+
+    /* Find & Replace Widget */
+    #find-widget { display: none; position: absolute; top: 6px; right: 20px; z-index: 30; background: #252526; border: 1px solid #454545; border-left: 3px solid #007acc; box-shadow: 0 4px 12px rgba(0,0,0,0.5); padding: 6px 8px; border-radius: 4px; flex-direction: column; gap: 6px; width: 355px; }
+    #find-widget.open { display: flex; }
+    .find-row { display: flex; align-items: center; gap: 4px; }
+    .find-input-wrap { display: flex; align-items: center; flex: 1; background: #3c3c3c; border: 1px solid #3c3c3c; border-radius: 3px; padding-right: 3px; }
+    .find-input-wrap input { flex: 1; background: transparent; border: none; color: #fff; font-family: Consolas, monospace; font-size: 12.5px; padding: 4px 6px; outline: none; min-width: 80px; }
+    .opt-btn { padding: 2px 5px; font-size: 11px; font-family: Consolas, monospace; background: transparent; color: #ccc; border-radius: 2px; }
+    .opt-btn.active { background: #094771; color: #fff; }
+    .act-btn { padding: 3px 7px; font-size: 11.5px; background: #3a3d41; color: #eee; border-radius: 3px; }
+    #find-count { font-size: 11px; color: #aaa; min-width: 58px; text-align: center; font-family: Consolas, monospace; }
+
+    #console-wrapper { display: flex; flex-direction: column; height: 220px; background: #0c0c0c; border-top: 2px solid #3c3c3c; }
+    #console-wrapper.collapsed { height: 30px; }
+    #console-header { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; height: 30px; background: #252526; font-size: 12px; font-weight: 600; color: #ccc; }
+    .console-btn { background: transparent; color: #ccc; padding: 2px 8px; font-size: 11px; border: 1px solid #444; }
+    #console-output { flex: 1; padding: 8px 12px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; color: #ccc; white-space: pre-wrap; line-height: 1.4; }
+    #console-wrapper.collapsed #console-output { display: none; }
+    #pdf-pane { width: 50%; height: 100%; background: #525659; display: flex; align-items: center; justify-content: center; }
+    iframe { width: 100%; height: 100%; border: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <input type="file" id="file-picker" accept=".tex,.xml" style="display:none" onchange="handleFileSelect(event)">
+    <button type="button" class="btn-icon" onclick="document.getElementById('file-picker').click()" title="Open .tex / .xml File">
+      Open
+    </button>
+    <button type="button" class="btn-icon" onclick="downloadSource()" title="Download Source File">
+      Save
+    </button>
+    <button type="button" class="btn-play" id="compile-btn" onclick="compileLaTeX()" title="Compile with WASM (Ctrl+Enter)">
+      &#9654; Run
+    </button>
+    <select id="mode-select" onchange="changeMode()">
+      <option value="stex">LaTeX (WASM)</option>
+      <option value="xml">XML (View Only)</option>
+    </select>
+    <button type="button" class="btn-icon" onclick="openFindWidget(false)" title="Find (Ctrl+F)">Find</button>
+    <div id="path-box">
+      <span id="file-path-display">main.tex</span>
+    </div>
+    <span id="status">Initializing WASM...</span>
+  </header>
+
+  <div id="workspace">
+    <div id="left-pane">
+      <div id="editor-container">
+        <div id="find-widget">
+          <div class="find-row">
+            <button type="button" class="act-btn" id="toggle-replace-btn" onclick="toggleReplaceRow()">&#9656;</button>
+            <div class="find-input-wrap">
+              <input type="text" id="find-input" placeholder="Find" oninput="performSearch()" onkeydown="handleFindKey(event)">
+              <button type="button" class="opt-btn" id="opt-case" onclick="toggleOpt('case')">Aa</button>
+              <button type="button" class="opt-btn" id="opt-word" onclick="toggleOpt('word')">ab</button>
+              <button type="button" class="opt-btn" id="opt-regex" onclick="toggleOpt('regex')">.*</button>
+            </div>
+            <span id="find-count">No results</span>
+            <button type="button" class="act-btn" onclick="findNext(-1)">&#8593;</button>
+            <button type="button" class="act-btn" onclick="findNext(1)">&#8595;</button>
+            <button type="button" class="act-btn" onclick="closeFindWidget()">&#10005;</button>
+          </div>
+          <div class="find-row" id="replace-row" style="display:none; padding-left:24px;">
+            <div class="find-input-wrap">
+              <input type="text" id="replace-input" placeholder="Replace">
+            </div>
+            <button type="button" class="act-btn" onclick="replaceOne()">Replace</button>
+            <button type="button" class="act-btn" onclick="replaceAll()">All</button>
+          </div>
+        </div>
+        <textarea id="code">\documentclass{article}
+\begin{document}
+Hello from WebAssembly LaTeX on GitHub Pages!
+\end{document}
+</textarea>
+      </div>
+      <div id="console-wrapper">
+        <div id="console-header">
+          <span>WASM CONSOLE OUTPUT</span>
+          <div>
+            <button type="button" class="console-btn" onclick="setConsoleText('')">Clear</button>
+            <button type="button" class="console-btn" id="console-toggle" onclick="toggleConsole()">Hide</button>
+          </div>
+        </div>
+        <div id="console-output">Loading LaTeX WebAssembly engine...</div>
+      </div>
+    </div>
+    <div id="pdf-pane"><span id="placeholder">PDF preview will appear here</span></div>
+  </div>
+
+  <script>
+    let currentFileName = "main.tex";
+    let currentPdfUrl = null;
+    let engine = null;
+    let engineReady = false;
+
+    const editor = CodeMirror.fromTextArea(document.getElementById("code"), {
+      lineNumbers: true,
+      theme: "dracula",
+      mode: "stex",
+      lineWrapping: true,
+      extraKeys: {
+        "Ctrl-Enter": () => compileLaTeX(),
+        "Cmd-Enter": () => compileLaTeX(),
+        "Ctrl-F": () => openFindWidget(false),
+        "Ctrl-H": () => openFindWidget(true)
+      }
+    });
+
+    async function initWasm() {
+      const status = document.getElementById("status");
+      const btn = document.getElementById("compile-btn");
+      btn.disabled = true;
+      try {
+        engine = new PdfTeXEngine();
+        await engine.loadEngine();
+        engineReady = true;
+        btn.disabled = false;
+        status.textContent = "Ready";
+        setConsoleText("SwiftLaTeX WASM engine loaded. Click Run (or Ctrl+Enter) to compile.");
+      } catch (err) {
+        status.textContent = "WASM Load Error";
+        setConsoleText("[Error] Could not load PdfTeXEngine.js / swiftlatexpdftex.wasm.\nMake sure the SwiftLaTeX WASM files are hosted in the same folder as index.html.\n\n" + err, true);
+      }
+    }
+
+    initWasm();
+
+    function changeMode() {
+      editor.setOption("mode", document.getElementById("mode-select").value);
+    }
+
+    function setConsoleText(text, isError = false) {
+      const out = document.getElementById("console-output");
+      out.style.color = isError ? "#f48771" : "#cccccc";
+      out.textContent = text;
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function toggleConsole() {
+      const w = document.getElementById("console-wrapper");
+      w.classList.toggle("collapsed");
+      document.getElementById("console-toggle").textContent = w.classList.contains("collapsed") ? "Show" : "Hide";
+      setTimeout(() => editor.refresh(), 50);
+    }
+
+    async function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      currentFileName = file.name;
+      document.getElementById("file-path-display").textContent = file.name;
+      editor.setValue(await file.text());
+      document.getElementById("mode-select").value = file.name.toLowerCase().endsWith(".xml") ? "xml" : "stex";
+      changeMode();
+      setConsoleText("Loaded: " + file.name);
+      event.target.value = "";
+    }
+
+    function downloadSource() {
+      const blob = new Blob([editor.getValue()], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = currentFileName;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    async function compileLaTeX() {
+      const status = document.getElementById("status");
+      const mode = document.getElementById("mode-select").value;
+
+      if (mode === "xml") {
+        setConsoleText("[Notice] OUP_Book.exe cannot run in a browser on GitHub Pages. Switch to LaTeX (WASM) mode to compile .tex files.", true);
+        return;
+      }
+      if (!engineReady) {
+        setConsoleText("WASM engine is still loading...", true);
+        return;
+      }
+
+      const btn = document.getElementById("compile-btn");
+      btn.disabled = true;
+      status.textContent = "Compiling...";
+      setConsoleText(`Compiling ${currentFileName} in WebAssembly...\n`);
+
+      try {
+        engine.writeMemFSFile("main.tex", editor.getValue());
+        engine.setEngineMainFile("main.tex");
+        const result = await engine.compileLaTeX();
+
+        setConsoleText(result.log || "No log output returned.");
+
+        if (result.status === 0 && result.pdf) {
+          if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+          const pdfBlob = new Blob([result.pdf], { type: "application/pdf" });
+          currentPdfUrl = URL.createObjectURL(pdfBlob);
+          document.getElementById("pdf-pane").innerHTML = `<iframe src="${currentPdfUrl}"></iframe>`;
+          status.textContent = "Compiled!";
+        } else {
+          status.textContent = "Failed";
+          document.getElementById("console-output").style.color = "#f48771";
+        }
+      } catch (err) {
+        status.textContent = "Error";
+        setConsoleText("[Exception] " + err, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // --- Find & Replace ---
+    const searchOpts = { case: false, word: false, regex: false };
+    let searchMatches = [], currentMatchIdx = -1, searchMarkers = [];
+
+    function openFindWidget(showReplace) {
+      document.getElementById("find-widget").classList.add("open");
+      if (showReplace) document.getElementById("replace-row").style.display = "flex";
+      const input = document.getElementById("find-input");
+      if (editor.somethingSelected()) input.value = editor.getSelection();
+      input.focus(); input.select();
+      performSearch();
+    }
+    function closeFindWidget() {
+      document.getElementById("find-widget").classList.remove("open");
+      clearSearchMarks(); editor.focus();
+    }
+    function toggleReplaceRow() {
+      const r = document.getElementById("replace-row");
+      r.style.display = r.style.display === "none" ? "flex" : "none";
+    }
+    function toggleOpt(k) {
+      searchOpts[k] = !searchOpts[k];
+      document.getElementById("opt-" + k).classList.toggle("active", searchOpts[k]);
+      performSearch();
+    }
+    function clearSearchMarks() {
+      searchMarkers.forEach(m => m.clear());
+      searchMarkers = []; searchMatches = []; currentMatchIdx = -1;
+    }
+    function buildSearchRegex(q) {
+      if (!q) return null;
+      let p = searchOpts.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (searchOpts.word) p = "\\b" + p + "\\b";
+      try { return new RegExp(p, searchOpts.case ? "g" : "gi"); } catch { return null; }
+    }
+    function performSearch(keepIdx = false) {
+      clearSearchMarks();
+      const q = document.getElementById("find-input").value;
+      const c = document.getElementById("find-count");
+      if (!q) { c.textContent = "No results"; return; }
+      const rx = buildSearchRegex(q);
+      if (!rx) { c.textContent = "Invalid"; return; }
+      const txt = editor.getValue();
+      let m;
+      while ((m = rx.exec(txt)) !== null) {
+        if (!m[0].length) { rx.lastIndex++; continue; }
+        const from = editor.posFromIndex(m.index), to = editor.posFromIndex(m.index + m[0].length);
+        searchMatches.push({ from, to });
+        searchMarkers.push(editor.markText(from, to, { className: "cm-search-match" }));
+      }
+      if (!searchMatches.length) { c.textContent = "No results"; return; }
+      if (!keepIdx || currentMatchIdx < 0 || currentMatchIdx >= searchMatches.length) currentMatchIdx = 0;
+      highlightCurrentMatch();
+    }
+    function highlightCurrentMatch() {
+      searchMarkers.forEach(m => m.clear());
+      searchMarkers = searchMatches.map((m, i) =>
+        editor.markText(m.from, m.to, { className: i === currentMatchIdx ? "cm-search-current" : "cm-search-match" })
+      );
+      const cur = searchMatches[currentMatchIdx];
+      editor.setSelection(cur.from, cur.to);
+      editor.scrollIntoView({ from: cur.from, to: cur.to }, 80);
+      document.getElementById("find-count").textContent = `${currentMatchIdx + 1} of ${searchMatches.length}`;
+    }
+    function findNext(dir) {
+      if (!searchMatches.length) { performSearch(); return; }
+      currentMatchIdx = (currentMatchIdx + dir + searchMatches.length) % searchMatches.length;
+      highlightCurrentMatch();
+    }
+    function replaceOne() {
+      if (!searchMatches.length || currentMatchIdx < 0) return;
+      const cur = searchMatches[currentMatchIdx];
+      editor.replaceRange(document.getElementById("replace-input").value, cur.from, cur.to);
+      performSearch(true);
+    }
+    function replaceAll() {
+      const rx = buildSearchRegex(document.getElementById("find-input").value);
+      if (!rx) return;
+      editor.setValue(editor.getValue().replace(rx, document.getElementById("replace-input").value));
+      performSearch();
+    }
+    function handleFindKey(e) {
+      if (e.key === "Enter") { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
+      else if (e.key === "Escape") { e.preventDefault(); closeFindWidget(); }
+    }
+  </script>
+</body>
+</html>
