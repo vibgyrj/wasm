@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#252526">
-  <title>LaTeX Studio (WASM)</title>
+  <title>OUP XML / LaTeX Studio</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
@@ -26,10 +26,20 @@
     #path-box { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 180px; background: #1e1e1e; border: 1px solid #3c3c3c; border-radius: 4px; padding: 3px 8px; overflow: hidden; }
     #file-path-display { flex: 1; font-family: Consolas, monospace; font-size: 12.5px; color: #9cdcfe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #status { font-size: 13px; color: #aaa; white-space: nowrap; }
+    .auto-compile-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #ddd; white-space: nowrap; cursor: pointer; }
+    .auto-compile-label input { accent-color: #2ea043; }
     #workspace { display: flex; flex: 1; overflow: hidden; }
     #left-pane { width: 50%; height: 100%; display: flex; flex-direction: column; border-right: 2px solid #3c3c3c; overflow: hidden; }
     #editor-container { flex: 1; min-height: 0; position: relative; background: #282a36; }
+    #code { position: absolute; inset: 0; width: 100%; height: 100%; padding: 12px; resize: none; border: 0; outline: 0; background: #282a36; color: #f8f8f2; font: 14px Consolas, "Courier New", monospace; }
     .CodeMirror { position: absolute !important; inset: 0; height: 100% !important; width: 100% !important; font-size: 14px; font-family: Consolas, monospace !important; }
+    #tab-bar { display: flex; align-items: center; min-height: 34px; overflow-x: auto; background: #252526; border-bottom: 1px solid #3c3c3c; }
+    .editor-tab { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; color: #969696; background: #2d2d2d; border-right: 1px solid #1e1e1e; cursor: pointer; white-space: nowrap; max-width: 220px; font-size: 12px; }
+    .editor-tab.active { background: #282a36; color: #fff; border-top: 2px solid #2ea043; }
+    .editor-tab:hover { color: #fff; }
+    .tab-title { overflow: hidden; text-overflow: ellipsis; }
+    .tab-dirty { color: #f5c542; }
+    .tab-close { padding: 0 3px; background: transparent; color: #aaa; font-weight: 400; }
     .cm-search-match { background-color: rgba(234, 92, 0, 0.35); border-bottom: 1px solid #ea5c00; }
     .cm-search-current { background-color: rgba(255, 215, 0, 0.45); outline: 1px solid #ffd700; }
 
@@ -45,49 +55,59 @@
     #find-count { font-size: 11px; color: #aaa; min-width: 58px; text-align: center; font-family: Consolas, monospace; }
 
     #console-wrapper { display: flex; flex-direction: column; height: 220px; background: #0c0c0c; border-top: 2px solid #3c3c3c; }
-    #console-wrapper.collapsed { height: 30px; }
+    #console-wrapper.collapsed { height: 70px; }
     #console-header { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; height: 30px; background: #252526; font-size: 12px; font-weight: 600; color: #ccc; }
     .console-btn { background: transparent; color: #ccc; padding: 2px 8px; font-size: 11px; border: 1px solid #444; }
     #console-output { flex: 1; padding: 8px 12px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; color: #ccc; white-space: pre-wrap; line-height: 1.4; }
     #console-wrapper.collapsed #console-output { display: none; }
-    #pdf-pane { width: 50%; height: 100%; background: #525659; display: flex; align-items: center; justify-content: center; }
+    #pdf-pane { position: relative; width: 50%; height: 100%; background: #525659; display: flex; align-items: center; justify-content: center; transition: width 0.15s ease; }
+    #pdf-pane.collapsed { width: 34px; min-width: 34px; background: #252526; border-left: 1px solid #3c3c3c; }
+    #pdf-pane.collapsed iframe, #pdf-pane.collapsed #placeholder { display: none; }
+    #left-pane.expanded { width: 100%; border-right: none; }
+    #pdf-toggle-btn { position: absolute; top: 8px; left: 6px; z-index: 2; padding: 4px 7px; font-size: 11px; background: rgba(37,37,38,.92); color: #eee; border: 1px solid #555; }
     iframe { width: 100%; height: 100%; border: none; }
+    @media (max-width: 900px) { header { flex-wrap: wrap; } #path-box { min-width: 120px; } }
   </style>
 </head>
 <body>
   <header>
-    <input type="file" id="file-picker" accept=".tex,.xml" style="display:none" onchange="handleFileSelect(event)">
+    <input type="file" id="file-picker" accept=".tex,.xml,.xsl,.xslt" multiple style="display:none" onchange="handleFileSelect(event)">
     <button type="button" class="btn-icon" onclick="document.getElementById('file-picker').click()" title="Open .tex / .xml File">
       Open
     </button>
     <button type="button" class="btn-icon" onclick="downloadSource()" title="Download Source File">
       Save
     </button>
-    <button type="button" class="btn-play" id="compile-btn" onclick="compileLaTeX()" title="Compile with WASM (Ctrl+Enter)">
+    <button type="button" class="btn-play" id="compile-btn" onclick="handleRunOrStop()" title="Compile active file (Ctrl+Enter)">
       &#9654; Run
     </button>
-    <select id="mode-select" onchange="changeMode()">
-      <option value="stex">LaTeX (WASM)</option>
-      <option value="xml">XML (View Only)</option>
+    <select id="compiler-select" aria-label="Compilation engine" onchange="updateCompilerUI()">
+      <option value="wasm">LaTeX (WASM)</option>
+      <option value="windows">C:\texlive2029 / OUP (server)</option>
     </select>
-    <button type="button" class="btn-icon" onclick="openFindWidget(false)" title="Find (Ctrl+F)">Find</button>
+    <button type="button" class="btn-icon" onclick="openFindWidget(false)" title="Find (Ctrl+F) / Replace (Ctrl+H)">Find</button>
+    <label class="auto-compile-label" title="Automatically save and compile the active file after edits">
+      <input type="checkbox" id="auto-compile-checkbox" onchange="toggleAutoCompile()"> Auto
+    </label>
     <div id="path-box">
-      <span id="file-path-display">main.tex</span>
+      <span id="file-path-display">No file opened</span>
+      <button type="button" class="console-btn" onclick="copyFilePath()" title="Copy server file path">Copy</button>
     </div>
     <span id="status">Initializing WASM...</span>
   </header>
 
   <div id="workspace">
     <div id="left-pane">
+      <div id="tab-bar" role="tablist" aria-label="Open files"></div>
       <div id="editor-container">
         <div id="find-widget">
           <div class="find-row">
             <button type="button" class="act-btn" id="toggle-replace-btn" onclick="toggleReplaceRow()">&#9656;</button>
             <div class="find-input-wrap">
               <input type="text" id="find-input" placeholder="Find" oninput="performSearch()" onkeydown="handleFindKey(event)">
-              <button type="button" class="opt-btn" id="opt-case" onclick="toggleOpt('case')">Aa</button>
-              <button type="button" class="opt-btn" id="opt-word" onclick="toggleOpt('word')">ab</button>
-              <button type="button" class="opt-btn" id="opt-regex" onclick="toggleOpt('regex')">.*</button>
+              <button type="button" class="opt-btn" id="opt-case" onclick="toggleOpt('case')" title="Match Case (Alt+C)">Aa</button>
+              <button type="button" class="opt-btn" id="opt-word" onclick="toggleOpt('word')" title="Match Whole Word (Alt+W)">ab</button>
+              <button type="button" class="opt-btn" id="opt-regex" onclick="toggleOpt('regex')" title="Regular Expression (Alt+R)">.*</button>
             </div>
             <span id="find-count">No results</span>
             <button type="button" class="act-btn" onclick="findNext(-1)">&#8593;</button>
@@ -96,13 +116,13 @@
           </div>
           <div class="find-row" id="replace-row" style="display:none; padding-left:24px;">
             <div class="find-input-wrap">
-              <input type="text" id="replace-input" placeholder="Replace">
+              <input type="text" id="replace-input" placeholder="Replace" onkeydown="if(event.key==='Enter'){event.preventDefault();replaceOne();}">
             </div>
             <button type="button" class="act-btn" onclick="replaceOne()">Replace</button>
             <button type="button" class="act-btn" onclick="replaceAll()">All</button>
           </div>
         </div>
-        <textarea id="code">\documentclass{article}
+        <textarea id="code" placeholder="Open a .tex or .xml file to begin editing...">\documentclass{article}
 \begin{document}
 Hello from WebAssembly LaTeX on GitHub Pages!
 \end{document}
@@ -110,7 +130,7 @@ Hello from WebAssembly LaTeX on GitHub Pages!
       </div>
       <div id="console-wrapper">
         <div id="console-header">
-          <span>WASM CONSOLE OUTPUT</span>
+          <span>COMPILER CONSOLE OUTPUT</span>
           <div>
             <button type="button" class="console-btn" onclick="setConsoleText('')">Clear</button>
             <button type="button" class="console-btn" id="console-toggle" onclick="toggleConsole()">Hide</button>
@@ -119,55 +139,308 @@ Hello from WebAssembly LaTeX on GitHub Pages!
         <div id="console-output">Loading LaTeX WebAssembly engine...</div>
       </div>
     </div>
-    <div id="pdf-pane"><span id="placeholder">PDF preview will appear here</span></div>
+    <div id="pdf-pane">
+      <button type="button" id="pdf-toggle-btn" onclick="togglePdfPane()" title="Collapse PDF pane" aria-expanded="true">&#10095;</button>
+      <span id="placeholder">PDF preview will appear here</span>
+    </div>
   </div>
 
   <script>
-    let currentFileName = "main.tex";
+    let tabs = [];
+    let activeTabId = null;
+    let tabCounter = 0;
     let currentPdfUrl = null;
     let engine = null;
     let engineReady = false;
+    let isCompiling = false;
+    let currentAbortController = null;
+    let autoCompileTimer = null;
+    let autoCompileEnabled = false;
+    let isSwitchingTab = false;
 
-    const editor = CodeMirror.fromTextArea(document.getElementById("code"), {
+    const rawTextarea = document.getElementById("code");
+    const pathDisplay = document.getElementById("file-path-display");
+    function createFallbackEditor(textarea) {
+      return {
+        getValue: () => textarea.value,
+        setValue: value => {
+          textarea.value = value;
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        on: (event, handler) => {
+          if (event === "change") textarea.addEventListener("input", handler);
+        },
+        setOption: () => {},
+        refresh: () => {},
+        somethingSelected: () => textarea.selectionStart !== textarea.selectionEnd,
+        getSelection: () => textarea.value.slice(textarea.selectionStart, textarea.selectionEnd),
+        focus: () => textarea.focus(),
+        posFromIndex: index => index,
+        markText: () => ({ clear: () => {} }),
+        setSelection: (from, to) => textarea.setSelectionRange(from, to),
+        scrollIntoView: () => {},
+        replaceRange: (value, from, to) => {
+          textarea.setRangeText(value, from, to, "select");
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      };
+    }
+
+    const editor = window.CodeMirror ? CodeMirror.fromTextArea(rawTextarea, {
       lineNumbers: true,
       theme: "dracula",
       mode: "stex",
       lineWrapping: true,
       extraKeys: {
-        "Ctrl-Enter": () => compileLaTeX(),
-        "Cmd-Enter": () => compileLaTeX(),
+        "Ctrl-O": () => triggerOpenFile(),
+        "Cmd-O": () => triggerOpenFile(),
+        "Ctrl-Enter": () => saveAndCompile(),
+        "Cmd-Enter": () => saveAndCompile(),
         "Ctrl-F": () => openFindWidget(false),
         "Ctrl-H": () => openFindWidget(true)
       }
+    }) : createFallbackEditor(rawTextarea);
+
+    editor.on("change", () => {
+      if (isSwitchingTab) return;
+      const tab = getActiveTab();
+      if (!tab) return;
+      tab.content = editor.getValue();
+      tab.dirty = true;
+      renderTabs();
+      scheduleAutoCompile();
     });
+
+    const starterTab = {
+      id: ++tabCounter,
+      name: "main.tex",
+      path: "",
+      content: editor.getValue(),
+      mode: "stex",
+      dirty: false
+    };
+    tabs.push(starterTab);
+    activeTabId = starterTab.id;
+    renderTabs();
+    updatePathAndTitle(starterTab);
 
     async function initWasm() {
       const status = document.getElementById("status");
-      const btn = document.getElementById("compile-btn");
-      btn.disabled = true;
       try {
-        engine = new PdfTeXEngine();
-        await engine.loadEngine();
+        const Engine = window.exports?.PdfTeXEngine || window.PdfTeXEngine;
+        if (!Engine) throw new Error("PdfTeXEngine.js loaded without exporting PdfTeXEngine.");
+        engine = new Engine();
+        await Promise.race([
+          engine.loadEngine(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("WASM engine startup timed out after 60 seconds.")), 60000))
+        ]);
         engineReady = true;
-        btn.disabled = false;
-        status.textContent = "Ready";
+        status.textContent = getActiveTab() ? "Ready" : "WASM ready";
         setConsoleText("SwiftLaTeX WASM engine loaded. Click Run (or Ctrl+Enter) to compile.");
       } catch (err) {
-        status.textContent = "WASM Load Error";
-        setConsoleText("[Error] Could not load PdfTeXEngine.js / swiftlatexpdftex.wasm.\nMake sure the SwiftLaTeX WASM files are hosted in the same folder as index.html.\n\n" + err, true);
+        status.textContent = "WASM unavailable";
+        setConsoleText("[WASM startup error] " + err + "\nCheck that PdfTeXEngine.js, swiftlatexpdftex.js, swiftlatexpdftex.wasm, and swiftlatexpdftex.fmt are available from this page's origin.", true);
       }
     }
 
     initWasm();
 
-    function changeMode() {
-      editor.setOption("mode", document.getElementById("mode-select").value);
+    function triggerOpenFile() {
+      document.getElementById("file-picker").click();
+    }
+
+    function getActiveTab() {
+      return tabs.find(tab => tab.id === activeTabId) || null;
+    }
+
+    function saveCurrentTabState() {
+      const tab = getActiveTab();
+      if (tab) tab.content = editor.getValue();
+    }
+
+    function setEditorValue(value) {
+      isSwitchingTab = true;
+      editor.setValue(value);
+      isSwitchingTab = false;
+    }
+
+    function detectMode(name) {
+      return /\.tex$/i.test(name) ? "stex" : "xml";
+    }
+
+    function updatePathAndTitle(tab) {
+      pathDisplay.textContent = tab ? (tab.path || `${tab.name} (local only)`) : "No file opened";
+      pathDisplay.title = tab?.path || tab?.name || "";
+      document.title = tab ? `${tab.name} - OUP XML / LaTeX Studio` : "OUP XML / LaTeX Studio";
+    }
+
+    function renderTabs() {
+      const bar = document.getElementById("tab-bar");
+      bar.replaceChildren();
+      tabs.forEach(tab => {
+        const element = document.createElement("div");
+        element.className = "editor-tab" + (tab.id === activeTabId ? " active" : "");
+        element.title = tab.path || tab.name;
+        element.setAttribute("role", "tab");
+        element.setAttribute("aria-selected", String(tab.id === activeTabId));
+        element.onclick = () => switchToTab(tab.id);
+
+        const title = document.createElement("span");
+        title.className = "tab-title";
+        title.textContent = tab.name;
+        element.appendChild(title);
+        if (tab.dirty) {
+          const dirty = document.createElement("span");
+          dirty.className = "tab-dirty";
+          dirty.textContent = "•";
+          element.appendChild(dirty);
+        }
+
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "tab-close";
+        close.title = "Close tab";
+        close.textContent = "×";
+        close.onclick = event => {
+          event.stopPropagation();
+          closeTab(tab.id);
+        };
+        element.appendChild(close);
+        bar.appendChild(element);
+      });
+    }
+
+    function switchToTab(id) {
+      if (id === activeTabId) return;
+      saveCurrentTabState();
+      activeTabId = id;
+      const tab = getActiveTab();
+      if (!tab) return;
+      setEditorValue(tab.content);
+      editor.setOption("mode", tab.mode);
+      updatePathAndTitle(tab);
+      renderTabs();
+      editor.refresh();
+    }
+
+    function closeTab(id) {
+      const index = tabs.findIndex(tab => tab.id === id);
+      if (index < 0) return;
+      const wasActive = activeTabId === id;
+      tabs.splice(index, 1);
+      if (!tabs.length) {
+        activeTabId = null;
+        setEditorValue("");
+        editor.setOption("mode", "xml");
+        updatePathAndTitle(null);
+      } else if (wasActive) {
+        const next = tabs[Math.min(index, tabs.length - 1)];
+        activeTabId = next.id;
+        setEditorValue(next.content);
+        editor.setOption("mode", next.mode);
+        updatePathAndTitle(next);
+      }
+      renderTabs();
+    }
+
+    function togglePdfPane() {
+      const pane = document.getElementById("pdf-pane");
+      const collapsed = pane.classList.toggle("collapsed");
+      document.getElementById("left-pane").classList.toggle("expanded", collapsed);
+      const button = document.getElementById("pdf-toggle-btn");
+      button.textContent = collapsed ? "❮" : "❯";
+      button.title = collapsed ? "Expand PDF pane" : "Collapse PDF pane";
+      button.setAttribute("aria-expanded", String(!collapsed));
+      setTimeout(() => editor.refresh(), 60);
+    }
+
+    function updateCompilerUI() {
+      const compiler = document.getElementById("compiler-select").value;
+      const tab = getActiveTab();
+      document.getElementById("compile-btn").title = compiler === "wasm"
+        ? "Compile .tex with WebAssembly (Ctrl+Enter)"
+        : "Compile on the Windows server (Ctrl+Enter)";
+      document.getElementById("status").textContent = compiler === "wasm"
+        ? (engineReady ? "WASM ready" : "WASM unavailable")
+        : "Windows server selected";
+      if (tab && compiler === "wasm" && tab.mode !== "stex") {
+        document.getElementById("status").textContent = "WASM requires a .tex file";
+      }
+    }
+
+    function toggleAutoCompile() {
+      autoCompileEnabled = document.getElementById("auto-compile-checkbox").checked;
+      appendConsoleText(autoCompileEnabled ? "\n[Auto Compile] Enabled.\n" : "\n[Auto Compile] Disabled.\n");
+      if (autoCompileEnabled) scheduleAutoCompile();
+      else clearTimeout(autoCompileTimer);
+    }
+
+    function scheduleAutoCompile() {
+      clearTimeout(autoCompileTimer);
+      if (!autoCompileEnabled || isCompiling || !getActiveTab()) return;
+      autoCompileTimer = setTimeout(() => {
+        if (autoCompileEnabled && !isCompiling) saveAndCompile(true);
+      }, 1200);
+    }
+
+    function setButtonState(running) {
+      isCompiling = running;
+      const button = document.getElementById("compile-btn");
+      document.getElementById("compiler-select").disabled = running;
+      const canStop = document.getElementById("compiler-select").value === "windows";
+      button.textContent = running ? (canStop ? "■ Stop" : "Compiling…") : "▶ Run";
+      button.className = running && canStop ? "btn-icon" : "btn-play";
+      button.disabled = running && !canStop;
+      button.title = running
+        ? (canStop ? "Stop compilation" : "WebAssembly compilation is running")
+        : "Compile active file (Ctrl+Enter)";
+    }
+
+    function handleRunOrStop() {
+      if (isCompiling && document.getElementById("compiler-select").value === "windows") stopCompilation();
+      else if (!isCompiling) saveAndCompile();
+    }
+
+    async function stopCompilation() {
+      if (document.getElementById("compiler-select").value !== "windows") return;
+      if (currentAbortController) currentAbortController.abort();
+      try {
+        await fetch("/stop", { method: "POST" });
+      } catch (error) {
+        appendConsoleText("\n[Stop request failed] " + error);
+      }
+      document.getElementById("status").textContent = "Stopped";
+      setButtonState(false);
+    }
+
+    async function copyFilePath() {
+      const tab = getActiveTab();
+      if (!tab?.path) {
+        appendConsoleText("\n[Info] No server file path is available for this tab.");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(tab.path);
+      } catch {
+        const input = document.createElement("textarea");
+        input.value = tab.path;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        input.remove();
+      }
     }
 
     function setConsoleText(text, isError = false) {
       const out = document.getElementById("console-output");
       out.style.color = isError ? "#f48771" : "#cccccc";
       out.textContent = text;
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function appendConsoleText(text) {
+      const out = document.getElementById("console-output");
+      out.textContent += text;
       out.scrollTop = out.scrollHeight;
     }
 
@@ -179,67 +452,157 @@ Hello from WebAssembly LaTeX on GitHub Pages!
     }
 
     async function handleFileSelect(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      currentFileName = file.name;
-      document.getElementById("file-path-display").textContent = file.name;
-      editor.setValue(await file.text());
-      document.getElementById("mode-select").value = file.name.toLowerCase().endsWith(".xml") ? "xml" : "stex";
-      changeMode();
-      setConsoleText("Loaded: " + file.name);
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      saveCurrentTabState();
+      setConsoleText("Opening " + files.map(file => file.name).join(", ") + "...");
+      let lastTab = null;
+      for (const file of files) {
+        try {
+          const content = await file.text();
+          let path = "";
+          try {
+            const response = await fetch("/resolve-file", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ filename: file.name, size: file.size, content })
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const result = await response.json();
+            if (result.found) path = result.path;
+          } catch (error) {
+            appendConsoleText(`\n[Notice] Server file lookup unavailable for ${file.name}: ${error}`);
+          }
+
+          let tab = path && tabs.find(openTab => openTab.path.toLowerCase() === path.toLowerCase());
+          if (!tab) {
+            tab = { id: ++tabCounter, name: file.name, path, content, mode: detectMode(file.name), dirty: false };
+            tabs.push(tab);
+          } else {
+            Object.assign(tab, { name: file.name, content, mode: detectMode(file.name), dirty: false });
+          }
+          appendConsoleText(path ? `\nLoaded server file: ${path}` : `\nLoaded local file: ${file.name}`);
+          lastTab = tab;
+        } catch (error) {
+          appendConsoleText(`\n[Error] Could not load ${file.name}: ${error}`);
+        }
+      }
+      if (lastTab) {
+        activeTabId = lastTab.id;
+        setEditorValue(lastTab.content);
+        editor.setOption("mode", lastTab.mode);
+        updatePathAndTitle(lastTab);
+        renderTabs();
+        updateCompilerUI();
+      }
       event.target.value = "";
     }
 
     function downloadSource() {
+      const tab = getActiveTab();
+      if (!tab) return;
       const blob = new Blob([editor.getValue()], { type: "text/plain;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = currentFileName;
+      a.download = tab.name;
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(() => URL.revokeObjectURL(a.href), 0);
     }
 
-    async function compileLaTeX() {
+    async function saveAndCompile(isAuto = false) {
+      if (isCompiling) return;
+      saveCurrentTabState();
+      const tab = getActiveTab();
       const status = document.getElementById("status");
-      const mode = document.getElementById("mode-select").value;
-
-      if (mode === "xml") {
-        setConsoleText("[Notice] OUP_Book.exe cannot run in a browser on GitHub Pages. Switch to LaTeX (WASM) mode to compile .tex files.", true);
+      if (!tab) {
+        status.textContent = "No file opened";
+        setConsoleText("[Error] Open a .tex or .xml file before compiling.", true);
         return;
       }
-      if (!engineReady) {
-        setConsoleText("WASM engine is still loading...", true);
+      const compiler = document.getElementById("compiler-select").value;
+      if (compiler === "wasm" && tab.mode !== "stex") {
+        status.textContent = "WASM requires a .tex file";
+        setConsoleText("[Error] WebAssembly mode compiles LaTeX .tex files only. Select the Windows server for XML files.", true);
+        return;
+      }
+      if (compiler === "wasm" && !engineReady) {
+        status.textContent = "WASM unavailable";
+        setConsoleText("[Error] WASM engine is not ready. Check that the engine JavaScript, .wasm, and .fmt files are served correctly.", true);
+        return;
+      }
+      if (compiler === "windows" && !tab.path) {
+        status.textContent = "File not on server";
+        setConsoleText(`[Error] "${tab.name}" was not found on the Windows server. Open the file from a server-accessible drive, or check the server's /resolve-file configuration.`, true);
         return;
       }
 
-      const btn = document.getElementById("compile-btn");
-      btn.disabled = true;
-      status.textContent = "Compiling...";
-      setConsoleText(`Compiling ${currentFileName} in WebAssembly...\n`);
-
+      setButtonState(true);
+      status.textContent = isAuto ? "Auto compiling..." : "Compiling...";
+      setConsoleText(compiler === "wasm"
+        ? `Compiling ${tab.name} with WebAssembly...\n`
+        : `Compiling ${tab.path} on the Windows server...\n`);
       try {
-        engine.writeMemFSFile("main.tex", editor.getValue());
-        engine.setEngineMainFile("main.tex");
-        const result = await engine.compileLaTeX();
-
-        setConsoleText(result.log || "No log output returned.");
-
-        if (result.status === 0 && result.pdf) {
-          if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
-          const pdfBlob = new Blob([result.pdf], { type: "application/pdf" });
-          currentPdfUrl = URL.createObjectURL(pdfBlob);
-          document.getElementById("pdf-pane").innerHTML = `<iframe src="${currentPdfUrl}"></iframe>`;
-          status.textContent = "Compiled!";
+        if (compiler === "wasm") {
+          engine.writeMemFSFile("main.tex", tab.content);
+          engine.setEngineMainFile("main.tex");
+          const result = await engine.compileLaTeX();
+          appendConsoleText(result.log || "No log output returned.");
+          if (result.status !== 0 || !result.pdf) throw new Error("WASM compiler did not produce a PDF.");
+          showPdf(new Blob([result.pdf], { type: "application/pdf" }), null);
         } else {
-          status.textContent = "Failed";
+          currentAbortController = new AbortController();
+          const response = await fetch("/compile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: currentAbortController.signal,
+            body: JSON.stringify({ path: tab.path, content: tab.content, mode: tab.mode })
+          });
+          if (!response.ok) throw new Error(`Windows compiler server returned HTTP ${response.status}.`);
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let output = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            output += chunk;
+            appendConsoleText(chunk);
+          }
+          if (!output.includes("__COMPILE_SUCCESS__")) throw new Error("Windows compilation failed; see compiler output.");
+          tab.dirty = false;
+          renderTabs();
+          showPdf(null, `/pdf?t=${Date.now()}`);
+        }
+        status.textContent = "Compiled!";
+      } catch (err) {
+        if (err.name === "AbortError") {
+          status.textContent = "Stopped";
+        } else {
+          status.textContent = "Compilation failed";
+          appendConsoleText("\n[Compile error] " + err);
           document.getElementById("console-output").style.color = "#f48771";
         }
-      } catch (err) {
-        status.textContent = "Error";
-        setConsoleText("[Exception] " + err, true);
       } finally {
-        btn.disabled = false;
+        currentAbortController = null;
+        setButtonState(false);
       }
+    }
+
+    function showPdf(blob, url) {
+      const pane = document.getElementById("pdf-pane");
+      let frame = pane.querySelector("iframe");
+      if (!frame) {
+        frame = document.createElement("iframe");
+        pane.appendChild(frame);
+      }
+      if (blob) {
+        if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = URL.createObjectURL(blob);
+        frame.src = currentPdfUrl;
+      } else {
+        frame.src = url;
+      }
+      document.getElementById("placeholder").style.display = "none";
     }
 
     // --- Find & Replace ---
@@ -260,7 +623,9 @@ Hello from WebAssembly LaTeX on GitHub Pages!
     }
     function toggleReplaceRow() {
       const r = document.getElementById("replace-row");
-      r.style.display = r.style.display === "none" ? "flex" : "none";
+      const open = r.style.display === "none";
+      r.style.display = open ? "flex" : "none";
+      document.getElementById("toggle-replace-btn").textContent = open ? "▾" : "▸";
     }
     function toggleOpt(k) {
       searchOpts[k] = !searchOpts[k];
@@ -326,7 +691,41 @@ Hello from WebAssembly LaTeX on GitHub Pages!
     function handleFindKey(e) {
       if (e.key === "Enter") { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); }
       else if (e.key === "Escape") { e.preventDefault(); closeFindWidget(); }
+      else if (e.altKey && e.key.toLowerCase() === "c") { e.preventDefault(); toggleOpt("case"); }
+      else if (e.altKey && e.key.toLowerCase() === "w") { e.preventDefault(); toggleOpt("word"); }
+      else if (e.altKey && e.key.toLowerCase() === "r") { e.preventDefault(); toggleOpt("regex"); }
     }
+
+    window.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        triggerOpenFile();
+      } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        if (!isCompiling) saveAndCompile();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        openFindWidget(false);
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        openFindWidget(true);
+      } else if (event.altKey && document.getElementById("find-widget").classList.contains("open")) {
+        const key = event.key.toLowerCase();
+        if (key === "c" || key === "w" || key === "r") {
+          event.preventDefault();
+          toggleOpt(key === "c" ? "case" : key === "w" ? "word" : "regex");
+        }
+      } else if (event.key === "Escape" && document.getElementById("find-widget").classList.contains("open")) {
+        closeFindWidget();
+      }
+    });
+
+    window.addEventListener("beforeunload", event => {
+      if (isCompiling) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    });
   </script>
 </body>
 </html>
