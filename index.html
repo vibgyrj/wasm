@@ -15,7 +15,6 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { display: flex; flex-direction: column; height: 100vh; background: #1e1e1e; color: #fff; overflow: hidden; }
-    header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #252526; border-bottom: 1px solid #3c3c3c; user-select: none; }
     button { padding: 6px 10px; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .btn-icon { background: #3a3d41; color: #fff; padding: 6px 9px; }
     .btn-icon:hover { background: #4b4f54; }
@@ -60,42 +59,19 @@
     .console-btn { background: transparent; color: #ccc; padding: 2px 8px; font-size: 11px; border: 1px solid #444; }
     #console-output { flex: 1; padding: 8px 12px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; color: #ccc; white-space: pre-wrap; line-height: 1.4; }
     #console-wrapper.collapsed #console-output { display: none; }
+    #bottom-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; width: 100%; background: #252526; border-top: 1px solid #3c3c3c; user-select: none; }
+    #bottom-toolbar #path-box { min-width: 100px; }
     #pdf-pane { position: relative; width: 50%; height: 100%; background: #525659; display: flex; align-items: center; justify-content: center; transition: width 0.15s ease; }
     #pdf-pane.collapsed { width: 34px; min-width: 34px; background: #252526; border-left: 1px solid #3c3c3c; }
     #pdf-pane.collapsed iframe, #pdf-pane.collapsed #placeholder { display: none; }
     #left-pane.expanded { width: 100%; border-right: none; }
     #pdf-toggle-btn { position: absolute; top: 8px; left: 6px; z-index: 2; padding: 4px 7px; font-size: 11px; background: rgba(37,37,38,.92); color: #eee; border: 1px solid #555; }
     iframe { width: 100%; height: 100%; border: none; }
-    @media (max-width: 900px) { header { flex-wrap: wrap; } #path-box { min-width: 120px; } }
+    @media (max-width: 900px) { #bottom-toolbar { flex-wrap: wrap; } #bottom-toolbar #path-box { flex: 1 1 180px; } }
   </style>
 </head>
 <body>
-  <header>
-    <input type="file" id="file-picker" accept=".tex,.xml,.xsl,.xslt" multiple style="display:none" onchange="handleFileSelect(event)">
-    <button type="button" class="btn-icon" onclick="document.getElementById('file-picker').click()" title="Open .tex / .xml File">
-      Open
-    </button>
-    <button type="button" class="btn-icon" onclick="downloadSource()" title="Download Source File">
-      Save
-    </button>
-    <button type="button" class="btn-play" id="compile-btn" onclick="handleRunOrStop()" title="Compile active file (Ctrl+Enter)">
-      &#9654; Run
-    </button>
-    <select id="compiler-select" aria-label="Compilation engine" onchange="updateCompilerUI()">
-      <option value="wasm">LaTeX (WASM)</option>
-      <option value="windows">C:\texlive2029 / OUP (server)</option>
-    </select>
-    <button type="button" class="btn-icon" onclick="openFindWidget(false)" title="Find (Ctrl+F) / Replace (Ctrl+H)">Find</button>
-    <label class="auto-compile-label" title="Automatically save and compile the active file after edits">
-      <input type="checkbox" id="auto-compile-checkbox" onchange="toggleAutoCompile()"> Auto
-    </label>
-    <div id="path-box">
-      <span id="file-path-display">No file opened</span>
-      <button type="button" class="console-btn" onclick="copyFilePath()" title="Copy server file path">Copy</button>
-    </div>
-    <span id="status">Initializing WASM...</span>
-  </header>
-
+  <input type="file" id="file-picker" accept=".tex,.xml,.xsl,.xslt" multiple style="display:none" onchange="handleFileSelect(event)">
   <div id="workspace">
     <div id="left-pane">
       <div id="tab-bar" role="tablist" aria-label="Open files"></div>
@@ -137,6 +113,23 @@ Hello from WebAssembly LaTeX on GitHub Pages!
           </div>
         </div>
         <div id="console-output">Loading LaTeX WebAssembly engine...</div>
+      </div>
+      <div id="bottom-toolbar">
+        <button type="button" class="btn-icon" id="open-btn" onclick="triggerOpenFile()" title="Open File (Ctrl+O)">📂</button>
+        <button type="button" class="btn-play" id="compile-btn" onclick="handleRunOrStop()" title="Compile active file (Ctrl+Enter)">▶ Run</button>
+        <select id="compiler-select" aria-label="Compilation engine" onchange="updateCompilerUI()">
+          <option value="wasm">LaTeX (WASM)</option>
+          <option value="windows">C:\texlive2029 / OUP (server)</option>
+        </select>
+        <button type="button" class="btn-icon" onclick="openFindWidget(false)" title="Find (Ctrl+F) / Replace (Ctrl+H)">Find</button>
+        <label class="auto-compile-label" title="Automatically save and compile the active file after edits">
+          <input type="checkbox" id="auto-compile-checkbox" onchange="toggleAutoCompile()"> Auto Compile
+        </label>
+        <div id="path-box" title="Full file path on server">
+          <span id="file-path-display">No file opened</span>
+          <button type="button" class="console-btn" onclick="copyFilePath()" title="Copy server file path">Copy</button>
+        </div>
+        <span id="status">Initializing WASM...</span>
       </div>
     </div>
     <div id="pdf-pane">
