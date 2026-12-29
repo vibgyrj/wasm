@@ -340,6 +340,7 @@ if __name__ == "__main__":
     print(f"Web compiler serving index.html at http://localhost:{PORT}")
     print(f"Searching local drives for files named by the browser (timeout: {COMPILE_TIMEOUT}s).")
     print(f"XeLaTeX: {TEX_EXE_PATH}")
+    print(f"TeX package lookup: {KPSEWHICH_PATH or 'not found (set KPSEWHICH_PATH)'}")
     if XML_EXE_PATH:
         print(f"XML compiler: {XML_EXE_PATH}")
     if NET_SHARE_PATH:

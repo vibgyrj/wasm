@@ -20,5 +20,6 @@ command.
 The backend checks common TeX Live 2029 executable locations. For a custom
 installation, set `TEX_EXE_PATH` before starting the server. XML compilation
 can be configured with `XML_EXE_PATH`; if it needs the `T:` network share, set
-`NET_SHARE_PATH` as well. `TEX_SEARCH_ROOTS` can add search folders to the
-front of the drive search order.
+`NET_SHARE_PATH` as well. If package lookup is not detected automatically, set
+`KPSEWHICH_PATH` to the TeX Live `kpsewhich.exe` path. `TEX_SEARCH_ROOTS` can add
+search folders to the front of the drive search order.
