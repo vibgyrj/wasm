@@ -2,13 +2,14 @@ import ctypes
 import json
 import os
 import queue
+import shutil
 import string
 import subprocess
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
@@ -23,6 +24,12 @@ TEX_EXE_CANDIDATES = [
 TEX_EXE_PATH = os.environ.get(
     "TEX_EXE_PATH",
     next((path for path in TEX_EXE_CANDIDATES if os.path.isfile(path)), TEX_EXE_CANDIDATES[0]),
+)
+KPSEWHICH_PATH = os.environ.get(
+    "KPSEWHICH_PATH",
+    str(Path(TEX_EXE_PATH).with_name("kpsewhich.exe"))
+    if os.path.isfile(str(Path(TEX_EXE_PATH).with_name("kpsewhich.exe")))
+    else shutil.which("kpsewhich") or shutil.which("kpsewhich.exe") or "",
 )
 XML_EXE_PATH = os.environ.get("XML_EXE_PATH", "")
 NET_SHARE_PATH = os.environ.get("NET_SHARE_PATH", "")
@@ -131,6 +138,10 @@ class IDEHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         global LATEST_PDF_PATH
         path = urlsplit(self.path).path
+        if path.startswith("/texlive/pdftex/"):
+            prefix = "/texlive/pdftex/"
+            self.serve_tex_file(unquote(path[len(prefix):]))
+            return
         if path == "/pdf":
             if LATEST_PDF_PATH and os.path.isfile(LATEST_PDF_PATH):
                 self.send_response(200)
@@ -145,6 +156,37 @@ class IDEHandler(SimpleHTTPRequestHandler):
         if path == "/":
             self.path = "/index.html"
         super().do_GET()
+
+    def serve_tex_file(self, requested_name):
+        filename = os.path.basename(requested_name)
+        if not filename or filename != requested_name or not KPSEWHICH_PATH:
+            self.send_error(404, "TeX Live package not found")
+            return
+
+        try:
+            result = subprocess.run(
+                [KPSEWHICH_PATH, filename],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            package_path = result.stdout.strip()
+            if result.returncode != 0 or not package_path or not os.path.isfile(package_path):
+                self.send_error(404, "TeX Live package not found")
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.send_header("Content-Length", str(os.path.getsize(package_path)))
+            self.end_headers()
+            with open(package_path, "rb") as package:
+                self.wfile.write(package.read())
+        except (OSError, subprocess.TimeoutExpired):
+            self.send_error(404, "TeX Live package not found")
 
     def do_POST(self):
         global ACTIVE_PROCESS, LATEST_PDF_PATH

@@ -13,6 +13,9 @@ py web-compile.py
 Then open `http://localhost:8000`. The backend serves `index.html` and searches
 available local drives for the selected file. It binds only to localhost.
 Opening the GitHub Pages URL does not connect it to your local compiler.
+When using the WASM compiler from localhost, missing TeX packages such as
+`article.cls` are also looked up through the installed TeX Live `kpsewhich`
+command.
 
 The backend checks common TeX Live 2029 executable locations. For a custom
 installation, set `TEX_EXE_PATH` before starting the server. XML compilation
