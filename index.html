@@ -434,6 +434,7 @@
       const files = Array.from(event.target.files || []);
       if (!files.length) return;
       saveCurrentTabState();
+      document.getElementById("status").textContent = "Locating...";
       setConsoleText("Opening " + files.map(file => file.name).join(", ") + "...");
       let lastTab = null;
       for (const file of files) {
@@ -473,6 +474,7 @@
         updatePathAndTitle(lastTab);
         renderTabs();
         updateCompilerUI();
+        document.getElementById("status").textContent = lastTab.path ? "Loaded" : "Local file only";
       }
       event.target.value = "";
     }
@@ -511,7 +513,7 @@
       }
       if (compiler === "windows" && !tab.path) {
         status.textContent = "File not on server";
-        setConsoleText(`[Error] "${tab.name}" was not found on the Windows server. Open the file from a server-accessible drive, or check the server's /resolve-file configuration.`, true);
+        setConsoleText(`[Error] "${tab.name}" was not found on the Windows server. Open this page from the local web-compile.py server (http://localhost:8000), and make sure the file's drive is available to that computer.`, true);
         return;
       }
 
