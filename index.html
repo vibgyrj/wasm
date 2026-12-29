@@ -98,11 +98,7 @@
             <button type="button" class="act-btn" onclick="replaceAll()">All</button>
           </div>
         </div>
-        <textarea id="code" placeholder="Open a .tex or .xml file to begin editing...">\documentclass{article}
-\begin{document}
-Hello from WebAssembly LaTeX on GitHub Pages!
-\end{document}
-</textarea>
+        <textarea id="code" placeholder="Open a .tex or .xml file to begin editing..."></textarea>
       </div>
       <div id="console-wrapper">
         <div id="console-header">
@@ -204,18 +200,8 @@ Hello from WebAssembly LaTeX on GitHub Pages!
       scheduleAutoCompile();
     });
 
-    const starterTab = {
-      id: ++tabCounter,
-      name: "main.tex",
-      path: "",
-      content: editor.getValue(),
-      mode: "stex",
-      dirty: false
-    };
-    tabs.push(starterTab);
-    activeTabId = starterTab.id;
     renderTabs();
-    updatePathAndTitle(starterTab);
+    updatePathAndTitle(null);
 
     async function initWasm() {
       const status = document.getElementById("status");
